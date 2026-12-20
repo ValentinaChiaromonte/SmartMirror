@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Smart Mirror</title>
+<style>
+html{font-size:1.2vw}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#000;color:#f2f2f2;font-family:Roboto,"Segoe UI",sans-serif;font-weight:300;height:100vh;overflow:hidden;cursor:none}
+#g{display:grid;height:100vh;padding:1.6rem 2rem;gap:1.2rem 2.2rem;grid-template-columns:1.15fr 1fr 1fr;grid-template-rows:auto 1fr auto}
+h2{font-size:.8rem;font-weight:400;color:#7d7d7d;border-bottom:1px solid #2a2a2a;padding-bottom:.3rem;margin-bottom:.6rem}
+.d{color:#8a8a8a}
+#clock{font-size:8.5rem;font-weight:100;line-height:1;letter-spacing:-.02em}
+#date{font-size:1.9rem;margin-top:.3rem}
+#greet{font-size:1.3rem;margin-top:.5rem}
+#phrase{font-size:.95rem;font-style:italic;margin-top:.2rem}
+.big{font-size:4.6rem;font-weight:200;line-height:1.1}
+#wnow{font-size:1.15rem}
+.c3{grid-column:2 / span 2}
+.col{display:flex;flex-direction:column;gap:1.2rem;min-height:0}
+ul{list-style:none;font-size:1.1rem}
+li{padding:.28rem 0;line-height:1.25}
+li b{font-weight:400;color:#fff;display:inline-block;min-width:5.6rem}
+.r{display:flex;justify-content:space-between;font-size:1.1rem;padding:.25rem 0}
+.hr{display:flex;justify-content:space-between;font-size:1rem;margin-bottom:.9rem}
+.hr div{text-align:center}
+#mu{display:flex;align-items:center;gap:.9rem;font-size:1.1rem}
+#mu img{width:4.4rem;height:4.4rem}
+#nw li{font-size:1.15rem;border-bottom:1px solid #1c1c1c}
+#info{font-size:1.05rem;line-height:1.7}
+.n{font-size:.78rem;color:#777}
+</style></head><body>
+<div id="g">
+ <div>
+  <div id="clock">--:--</div><div id="date"></div>
+  <div id="greet"></div><div id="phrase" class="d"></div>
+ </div>
+ <div class="c3"><h2 id="wt">Meteo</h2><div id="wnow" class="d">Caricamento…</div></div>
+
+ <div><h2>Agenda</h2><ul id="cal"></ul></div>
+ <div><h2>Prossime ore e giorni</h2><div id="hr" class="hr"></div><div id="dy"></div></div>
+ <div class="col">
+  <div><h2>Notifiche</h2><ul id="nt"></ul></div>
+  <div><h2>In ascolto</h2><div id="mu" class="d"></div></div>
+ </div>
+
+ <div><h2>Sole, luna, aria</h2><div id="info" class="d"></div></div>
+ <div class="c3"><h2>Notizie</h2><ul id="nw"></ul></div>
+</div>
+<script>
+/* ===== IMPOSTAZIONI: modifica solo questa parte ===== */
+var C={
+ lat:41.1171, lon:16.8719, city:"Bari",
+ ical:"",                // indirizzo segreto iCal di Google Calendar
+ proxy:"",               // es. "https://tuo-worker.workers.dev/?u="  (vedi istruzioni)
+ ntfy:"",                // nome argomento ntfy.sh, scegli un nome lungo e difficile da indovinare
+ lastUser:"", lastKey:"",// Last.fm: utente e chiave API (per il brano Spotify in ascolto)
+ rss:"https://www.ansa.it/sito/notizie/topnews/topnews_rss.xml",
+ ev:[ // eventi tuoi: annuali {m,d,t} oppure singoli {date:"AAAA-MM-GG",time:"HH:MM",t}
+  {m:12,d:25,t:"Natale"},
+  {date:"2026-12-31",time:"20:30",t:"Cena di Capodanno"}
+ ]
+};
+/* ===================================================== */
+var G=["Domenica","Lunedì","Martedì","Mercoledì","Giovedì","Venerdì","Sabato"],
+M=["gennaio","febbraio","marzo","aprile","maggio","giugno","luglio","agosto","settembre","ottobre","novembre","dicembre"],
+PH=["Una cosa alla volta.","Bevi un bicchiere d'acqua.","Oggi è un buon giorno per iniziare.","Respira, hai tempo.","Piccoli passi, ogni giorno.","Ricordati di sorridere.","Prenditi una pausa."];
+function $(i){return document.getElementById(i)}
+function p(n){return n<10?"0"+n:""+n}
+function E(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function sv(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+function ld(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}}
+function J(u){return fetch(u).then(function(r){if(!r.ok)throw 0;return r.json()})}
+function tick(){
+ var d=new Date(),h=d.getHours();
+ $("clock").textContent=p(h)+":"+p(d.getMinutes());
+ $("date").textContent=G[d.getDay()]+" "+d.getDate()+" "+M[d.getMonth()]+" "+d.getFullYear();
+ $("greet").textContent=h<6?"Buonanotte":h<13?"Buongiorno":h<18?"Buon pomeriggio":"Buonasera";
+ $("phrase").textContent=PH[Math.floor(Date.now()/864e5)%PH.length];
+}
+function wc(c){return c==0?["☀️","Sereno"]:c<3?["⛅","Poco nuvoloso"]:c==3?["☁️","Coperto"]:c<50?["🌫️","Nebbia"]:c<60?["🌦️","Pioggerella"]:c<70?["🌧️","Pioggia"]:c<80?["❄️","Neve"]:c<90?["🌧️","Rovesci"]:["⛈️","Temporale"]}
+function moon(){
+ var f=((Date.now()-947182440000)/864e5/29.530588853)%1;if(f<0)f+=1;
+ var i=Math.round(f*8)%8;
+ return["🌑","🌒","🌓","🌔","🌕","🌖","🌗","🌘"][i]+" "+["Luna nuova","Luna crescente","Primo quarto","Gibbosa crescente","Luna piena","Gibbosa calante","Ultimo quarto","Luna calante"][i];
+}
+/* Meteo */
+function W(d,off){
+ var c=d.current,q=wc(c.weather_code);
+ $("wt").textContent="Meteo a "+C.city+(off?" (dati non aggiornati)":"");
+ $("wnow").innerHTML='<div class="big">'+q[0]+" "+Math.round(c.temperature_2m)+'°</div><div>'+q[1]+", percepita "+Math.round(c.apparent_temperature)+"°, vento "+Math.round(c.wind_speed_10m)+" km/h, umidità "+c.relative_humidity_2m+"%</div>";
+ var n=new Date(),s=n.getFullYear()+"-"+p(n.getMonth()+1)+"-"+p(n.getDate())+"T"+p(n.getHours())+":00",
+ i=d.hourly.time.indexOf(s);if(i<0)i=0;
+ var h="",k;
+ for(k=0;k<5;k++){var j=i+k*3,w=wc(d.hourly.weather_code[j]);
+  h+="<div>"+d.hourly.time[j].slice(11)+"<br>"+w[0]+"<br>"+Math.round(d.hourly.temperature_2m[j])+"°<br><span class=n>"+d.hourly.precipitation_probability[j]+"%</span></div>";}
+ $("hr").innerHTML=h;
+ var y="";
+ for(k=0;k<5;k++){var t=new Date(d.daily.time[k]+"T12:00"),z=wc(d.daily.weather_code[k]);
+  y+='<div class="r"><span>'+(k?G[t.getDay()].slice(0,3):"Oggi")+" "+z[0]+"</span><span>"+Math.round(d.daily.temperature_2m_max[k])+"° / <span class=d>"+Math.round(d.daily.temperature_2m_min[k])+"°</span> <span class=n>"+d.daily.precipitation_probability_max[k]+"%</span></span></div>";}
+ $("dy").innerHTML=y;
+ window._sun=d.daily.sunrise[0].slice(11)+"|"+d.daily.sunset[0].slice(11);
+ I();
+}
+function loadW(){
+ J("https://api.open-meteo.com/v1/forecast?latitude="+C.lat+"&longitude="+C.lon+"&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m&hourly=temperature_2m,weather_code,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_probability_max&timezone=Europe%2FRome&forecast_days=5")
+ .then(function(d){sv("w",d);W(d,0)})
+ .catch(function(){var d=ld("w");if(d)W(d,1);else $("wnow").textContent="Meteo non disponibile"});
+}
+/* Aria, sole, luna */
+function aq(){
+ J("https://air-quality-api.open-meteo.com/v1/air-quality?latitude="+C.lat+"&longitude="+C.lon+"&current=european_aqi")
+ .then(function(d){var a=d.current.european_aqi;window._aq=a+" ("+(a<=20?"ottima":a<=40?"buona":a<=60?"discreta":a<=80?"scadente":"pessima")+")";I()}).catch(function(){});
+}
+function I(){
+ var s=(window._sun||"--:--|--:--").split("|");
+ $("info").innerHTML="🌅 Alba "+s[0]+" &nbsp; 🌇 Tramonto "+s[1]+"<br>"+moon()+"<br>🍃 Qualità dell'aria: "+(window._aq||"n.d.");
+}
+/* Agenda */
+function pd(v){
+ var m=v.match(/^(\d{4})(\d\d)(\d\d)(?:T(\d\d)(\d\d)(\d\d)(Z)?)?$/);if(!m)return null;
+ if(!m[4])return{d:new Date(+m[1],m[2]-1,+m[3]),a:1};
+ return{d:m[7]?new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5])):new Date(+m[1],m[2]-1,+m[3],+m[4],+m[5]),a:0};
+}
+function ics(t){
+ var o=[],e=null;
+ t.replace(/\r?\n[ \t]/g,"").split(/\r?\n/).forEach(function(l){
+  if(l=="BEGIN:VEVENT")e={};
+  else if(l=="END:VEVENT"){if(e&&e.s)o.push({d:e.s.d,a:e.s.a,t:e.t||"(senza titolo)"});e=null}
+  else if(e){var k=l.split(":")[0],v=l.slice(k.length+1);
+   if(k.indexOf("DTSTART")==0)e.s=pd(v);else if(k=="SUMMARY")e.t=v.replace(/\\,/g,",").replace(/\\n/g," ");}
+ });
+ return o;
+}
+function localEv(){
+ var o=[],n=new Date(),t0=new Date(n.getFullYear(),n.getMonth(),n.getDate());
+ C.ev.forEach(function(e){
+  var d;
+  if(e.date){var a=e.date.split("-");d=new Date(+a[0],a[1]-1,+a[2])}
+  else{d=new Date(t0.getFullYear(),e.m-1,e.d);if(d<t0)d=new Date(t0.getFullYear()+1,e.m-1,e.d)}
+  var a2=1;if(e.time){var h=e.time.split(":");d.setHours(+h[0],+h[1]);a2=0}
+  o.push({d:d,a:a2,t:e.t});
+ });
+ return o;
+}
+function showCal(list){
+ var n=new Date(),t0=new Date(n.getFullYear(),n.getMonth(),n.getDate()),lim=new Date(t0.getTime()+21*864e5);
+ list=list.filter(function(e){return e.d>=(e.a?t0:n)&&e.d<lim}).sort(function(a,b){return a.d-b.d}).slice(0,7);
+ $("cal").innerHTML=list.length?list.map(function(e){
+  var df=Math.round((new Date(e.d.getFullYear(),e.d.getMonth(),e.d.getDate())-t0)/864e5);
+  var l=df==0?"Oggi":df==1?"Domani":G[e.d.getDay()].slice(0,3)+" "+e.d.getDate();
+  return"<li><b>"+l+"</b>"+(e.a?"":p(e.d.getHours())+":"+p(e.d.getMinutes())+" ")+E(e.t)+"</li>";
+ }).join(""):"<li class=d>Nessun evento nei prossimi giorni</li>";
+}
+function loadCal(){
+ var loc=localEv();
+ if(!C.ical||!C.proxy){showCal(loc);return}
+ fetch(C.proxy+encodeURIComponent(C.ical)).then(function(r){if(!r.ok)throw 0;return r.text()})
+ .then(function(t){var a=ics(t);sv("c",a.map(function(e){return{d:e.d.getTime(),a:e.a,t:e.t}}));showCal(a.concat(loc))})
+ .catch(function(){var a=(ld("c")||[]).map(function(e){return{d:new Date(e.d),a:e.a,t:e.t}});showCal(a.concat(loc))});
+}
+/* Notizie */
+function rn(a){$("nw").innerHTML=a&&a.length?a.map(function(x){return"<li>"+E(x.title)+"</li>"}).join(""):"<li class=d>Notizie non disponibili</li>"}
+function loadN(){
+ J("https://api.rss2json.com/v1/api.json?rss_url="+encodeURIComponent(C.rss))
+ .then(function(d){var a=d.items.slice(0,5);sv("n",a);rn(a)}).catch(function(){rn(ld("n"))});
+}
+/* Notifiche con ntfy.sh */
+function startN(){
+ var L=[];
+ function r(){$("nt").innerHTML=L.length?L.map(function(x){return"<li>"+(x.title?"<b>"+E(x.title)+"</b> ":"")+E(x.message)+"</li>"}).join(""):"<li class=d>Nessuna notifica</li>"}
+ if(!C.ntfy){$("nt").innerHTML="<li class=d>Imposta il nome ntfy per attivarle</li>";return}
+ r();
+ var es=new EventSource("https://ntfy.sh/"+encodeURIComponent(C.ntfy)+"/sse?since=12h");
+ es.onmessage=function(m){var j;try{j=JSON.parse(m.data)}catch(e){return}
+  if(j.event!="message")return;L.unshift(j);L=L.slice(0,4);r()};
+}
+/* Brano in ascolto (Spotify tramite Last.fm) */
+function loadMu(){
+ var el=$("mu");
+ if(!C.lastUser||!C.lastKey){el.textContent="Imposta Last.fm per attivarlo";return}
+ J("https://ws.audioscrobbler.com/2.0/?method=user.getrecenttracks&user="+encodeURIComponent(C.lastUser)+"&api_key="+encodeURIComponent(C.lastKey)+"&format=json&limit=1")
+ .then(function(d){
+  var t=d.recenttracks.track;t=t[0]||t;
+  var on=t["@attr"]&&t["@attr"].nowplaying=="true",im=t.image&&t.image[2]?t.image[2]["#text"]:"";
+  el.innerHTML=(im?'<img src="'+E(im)+'" alt="">':"")+"<div>"+(on?"":"<span class=n>Ultimo brano</span><br>")+"<span style='color:#f2f2f2'>"+E(t.name)+"</span><br>"+E(t.artist["#text"])+"</div>";
+ }).catch(function(){el.textContent="Non disponibile"});
+}
+/* Avvio */
+tick();I();loadW();aq();loadCal();loadN();startN();loadMu();
+setInterval(tick,5000);
+setInterval(loadW,15*60000);setInterval(aq,30*60000);
+setInterval(loadCal,10*60000);setInterval(loadN,15*60000);setInterval(loadMu,20000);
+(function(){var n=new Date(),t=new Date(n.getFullYear(),n.getMonth(),n.getDate()+(n.getHours()>=4?1:0),4,0,5);
+ setTimeout(function(){location.reload()},t-n)})();
+</script></body></html>
