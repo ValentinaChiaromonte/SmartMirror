@@ -61,14 +61,13 @@ li b{font-weight:400;color:#fff}
 <div id="set">
  <h1>Impostazioni</h1>
  <label>Nome argomento ntfy (notifiche)<input id="s_ntfy" autocapitalize="off"></label>
- <label>Utente Last.fm (brano in ascolto)<input id="s_lu" autocapitalize="off"></label>
- <label>Chiave API Last.fm<input id="s_lk" autocapitalize="off"></label>
+ <label>Utente ListenBrainz (brano in ascolto)<input id="s_lb" autocapitalize="off"></label>
  <label>Indirizzo del Worker Cloudflare, termina con ?u=<input id="s_px" autocapitalize="off"></label>
  <label>Indirizzi segreti iCal di Google Calendar (uno per riga)<textarea id="s_ic" rows="3" autocapitalize="off"></textarea></label>
  <button id="s_ok">Salva</button><button id="s_no">Chiudi</button>
 </div>
 <script>
-var C={lat:41.0,lon:16.8,city:"Sannicandro di Bari",ical:"",proxy:"",ntfy:"",lastUser:"",lastKey:"",
+var C={lat:41.0,lon:16.8,city:"Sannicandro di Bari",ical:"",proxy:"",ntfy:"",lb:"",
  rss:"https://www.ansa.it/sito/notizie/topnews/topnews_rss.xml",
  ev:[] /* eventi tuoi: {m:12,d:25,t:"Natale"} oppure {date:"2026-12-31",time:"20:30",t:"Cena"} */};
 var G=["Domenica","Lunedì","Martedì","Mercoledì","Giovedì","Venerdì","Sabato"],
@@ -80,7 +79,7 @@ function E(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"
 function sv(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 function ld(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}}
 function J(u){return fetch(u).then(function(r){if(!r.ok)throw 0;return r.json()})}
-var S=ld("cfg")||{};["ntfy","lastUser","lastKey","ical","proxy"].forEach(function(k){if(S[k])C[k]=S[k]});
+var S=ld("cfg")||{};["ntfy","lb","ical","proxy"].forEach(function(k){if(S[k])C[k]=S[k]});
 function fit(){var w=innerWidth,h=innerHeight;document.documentElement.style.fontSize=Math.min(w*.0145,h*.023)+"px";$("g").style.height=h+"px"}
 function tick(){
  var d=new Date(),h=d.getHours();
@@ -226,28 +225,31 @@ function startN(){
  es.onmessage=function(m){var j;try{j=JSON.parse(m.data)}catch(e){return}
   if(j.event!="message")return;L.unshift(j);L=L.slice(0,3);r()};
 }
-/* Brano in ascolto (Spotify tramite Last.fm) */
+/* Brano in ascolto (Spotify tramite ListenBrainz) */
 function loadMu(){
  var el=$("mu");
- if(!C.lastUser||!C.lastKey){el.textContent="Non attivo · 5 tocchi sull'orologio";return}
- J("https://ws.audioscrobbler.com/2.0/?method=user.getrecenttracks&user="+encodeURIComponent(C.lastUser)+"&api_key="+encodeURIComponent(C.lastKey)+"&format=json&limit=1")
- .then(function(d){
-  if(d.error){el.textContent="Last.fm: "+d.message;return}
-  var t=d.recenttracks.track;t=t[0]||t;
-  if(!t){el.textContent="Nessun brano";return}
-  var on=t["@attr"]&&t["@attr"].nowplaying=="true",im=t.image&&t.image[2]?t.image[2]["#text"]:"";
-  el.innerHTML=(im?'<img src="'+E(im)+'" alt="">':"")+"<div>"+(on?"":"<span class=n>Ultimo brano</span><br>")+"<span style='color:#f2f2f2'>"+E(t.name)+"</span><br>"+E(t.artist["#text"])+"</div>";
- }).catch(function(){el.textContent="Last.fm non raggiungibile"});
+ if(!C.lb){el.textContent="Non attivo · 5 tocchi sull'orologio";return}
+ var b="https://api.listenbrainz.org/1/user/"+encodeURIComponent(C.lb);
+ function show(l,on){
+  var m=l.track_metadata,mb=(m.mbid_mapping||{}).release_mbid||(m.additional_info||{}).release_mbid,
+  im=mb?"https://coverartarchive.org/release/"+mb+"/front-250":"";
+  el.innerHTML=(im?'<img src="'+E(im)+'" alt="" onerror="this.style.display=\'none\'">':"")+"<div>"+(on?"":"<span class=n>Ultimo brano</span><br>")+"<span style='color:#f2f2f2'>"+E(m.track_name)+"</span><br>"+E(m.artist_name)+"</div>";
+ }
+ J(b+"/playing-now").then(function(d){
+  var l=d.payload.listens;
+  if(l&&l.length)return show(l[0],1);
+  return J(b+"/listens?count=1").then(function(d2){var l2=d2.payload.listens;if(l2&&l2.length)show(l2[0],0);else el.textContent="Nessun ascolto registrato"});
+ }).catch(function(){el.textContent="ListenBrainz non raggiungibile o utente non trovato"});
 }
 /* Impostazioni (salvate solo su questo dispositivo) */
 function openSet(){
- $("s_ntfy").value=C.ntfy;$("s_lu").value=C.lastUser;$("s_lk").value=C.lastKey;$("s_px").value=C.proxy;$("s_ic").value=C.ical;
+ $("s_ntfy").value=C.ntfy;$("s_lb").value=C.lb;$("s_px").value=C.proxy;$("s_ic").value=C.ical;
  $("set").style.display="block";
 }
 $("s_no").onclick=function(){$("set").style.display="none"};
 $("s_ok").onclick=function(){
  function v(i){return $(i).value.replace(/^\s+|\s+$/g,"")}
- sv("cfg",{ntfy:v("s_ntfy"),lastUser:v("s_lu"),lastKey:v("s_lk"),proxy:v("s_px"),ical:$("s_ic").value.replace(/^\s+|\s+$/g,"")});
+ sv("cfg",{ntfy:v("s_ntfy"),lb:v("s_lb"),proxy:v("s_px"),ical:$("s_ic").value.replace(/^\s+|\s+$/g,"")});
  location.hash="";location.reload();
 };
 var tp=0,tt;
