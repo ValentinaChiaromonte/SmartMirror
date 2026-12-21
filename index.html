@@ -66,20 +66,22 @@ li b{font-weight:400;color:#fff}
  <div class="col c3">
   <div><h2>In ascolto</h2><div id="mu" class="d"></div></div>
   <div><h2>Notifiche</h2><ul id="nt"></ul></div>
-  <div class="fl"><h2>Notizie</h2><ul id="nw"></ul></div>
+  <div class="fl"><h2>Da fare</h2><ul id="td"></ul></div>
  </div>
 </div>
 <div id="set">
  <h1>Impostazioni</h1>
  <label>Nome argomento ntfy (notifiche)<input id="s_ntfy" autocapitalize="off"></label>
  <label>Spotify Client ID (brano in tempo reale)<input id="s_sp" autocapitalize="off"></label>
+ <label>Token del bot Telegram (lista da fare)<input id="s_tg" autocapitalize="off"></label>
+ <label>Argomento ntfy per la lista da fare (alternativa a Telegram, diverso da quello delle notifiche)<input id="s_nd" autocapitalize="off"></label>
  <label>Utente ListenBrainz (brano in ascolto)<input id="s_lb" autocapitalize="off"></label>
  <label>Indirizzo del Worker Cloudflare, termina con ?u=<input id="s_px" autocapitalize="off"></label>
  <label>Indirizzi segreti iCal di Google Calendar (uno per riga)<textarea id="s_ic" rows="3" autocapitalize="off"></textarea></label>
  <button id="s_ok">Salva</button><button id="s_no">Chiudi</button>
 </div>
 <script>
-var C={lat:41.0,lon:16.8,city:"Sannicandro di Bari",ical:"",proxy:"",ntfy:"",lb:"",sp:"",
+var C={lat:41.0,lon:16.8,city:"Sannicandro di Bari",ical:"",proxy:"",ntfy:"",lb:"",sp:"",tg:"",nd:"",
  rss:"https://www.ansa.it/sito/notizie/topnews/topnews_rss.xml",
  ev:[] /* eventi tuoi: {m:12,d:25,t:"Natale"} oppure {date:"2026-12-31",time:"20:30",t:"Cena"} */};
 var G=["Domenica","Lunedì","Martedì","Mercoledì","Giovedì","Venerdì","Sabato"],
@@ -91,7 +93,7 @@ function E(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"
 function sv(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 function ld(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}}
 function J(u){return fetch(u).then(function(r){if(!r.ok)throw 0;return r.json()})}
-var S=ld("cfg")||{};["ntfy","lb","sp","ical","proxy"].forEach(function(k){if(S[k])C[k]=S[k]});
+var S=ld("cfg")||{};["ntfy","lb","sp","tg","nd","ical","proxy"].forEach(function(k){if(S[k])C[k]=S[k]});
 function fit(){var w=innerWidth,h=innerHeight;document.documentElement.style.fontSize=Math.min(w*.0145,h*.023)+"px";$("g").style.height=h+"px"}
 function tick(){
  var d=new Date(),h=d.getHours();
@@ -238,11 +240,59 @@ function loadCal(){
  .then(function(t){sv("ics",t);$("agh").textContent="Agenda della settimana";window._ev=pa(t);showWk()})
  .catch(function(){var t=ld("ics");window._ev=t?pa(t):[];$("agh").textContent="Agenda della settimana (non aggiornata)";showWk()});
 }
-/* Notizie */
-function rn(a){$("nw").innerHTML=a&&a.length?a.slice(0,3).map(function(x){return'<li><div class="cl">'+E(x.title)+"</div></li>"}).join(""):"<li class=d>Notizie non disponibili</li>"}
-function loadN(){
- J("https://api.rss2json.com/v1/api.json?rss_url="+encodeURIComponent(C.rss))
- .then(function(d){var a=d.items.slice(0,5);sv("n",a);rn(a)}).catch(function(){rn(ld("n"))});
+/* To-do list gestita da un bot Telegram */
+var TD=ld("td")||[];
+function tdR(msg){
+ $("td").innerHTML=!C.tg&&!C.nd?"<li class=d>Non attiva · 5 tocchi sull'orologio</li>":msg?"<li class=d>"+E(msg)+"</li>":TD.length?TD.slice(0,7).map(function(x,i){return'<li><div class="cl2">'+(i+1)+". "+E(x)+"</div></li>"}).join(""):"<li class=d>Niente da fare! Scrivi al bot o a ntfy per aggiungere</li>";
+}
+function tdT(){return TD.length?TD.map(function(x,i){return(i+1)+". "+x}).join("\n"):"La lista è vuota."}
+function tgS(t){
+ var c=ld("tgc");if(!c)return;
+ fetch("https://api.telegram.org/bot"+C.tg+"/sendMessage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:c,text:t})}).catch(function(){});
+}
+function tdDo(t){
+ var m=t.trim(),r;
+ if(/^\/(start|help|aiuto)/i.test(m))return"Scrivi una cosa da fare per aggiungerla (una per riga). Per toglierla scrivi 'fatto 2' oppure '-2' (anche più numeri: 'fatto 1 3'). /lista mostra l'elenco, /svuota lo cancella.\n\n"+tdT();
+ if(/^\/lista/i.test(m))return tdT();
+ if(/^\/svuota/i.test(m)){TD=[];return"Lista svuotata."}
+ if(r=m.match(/^(?:fatto|ok|x|-)\s*([\d\s,]+)$/i)){
+  var done=[];
+  r[1].split(/[\s,]+/).filter(Boolean).map(Number).filter(function(n,i,a){return a.indexOf(n)==i}).sort(function(a,b){return b-a})
+  .forEach(function(n){if(n>=1&&n<=TD.length)done.push(TD.splice(n-1,1)[0])});
+  return(done.length?"Fatto: "+done.join(", ")+"\n\n":"Numero non valido.\n\n")+tdT();
+ }
+ var add=m.split(/\n/).map(function(l){return l.replace(/^\s*[-•*+]\s+/,"").trim()}).filter(function(l){return l&&l.charAt(0)!="/"});
+ if(!add.length)return"Comando non riconosciuto. Scrivi /start per l'aiuto.";
+ add.forEach(function(l){TD.push(l.slice(0,120))});
+ return"Aggiunto.\n\n"+tdT();
+}
+function tgPoll(){
+ if(!C.tg)return;
+ var o=ld("tgo")||0,w=1000;
+ fetch("https://api.telegram.org/bot"+C.tg+"/getUpdates?timeout=20&allowed_updates=%5B%22message%22%5D&offset="+o)
+ .then(function(r){if(!r.ok)throw r.status;return r.json()})
+ .then(function(d){
+  (d.result||[]).forEach(function(u){
+   o=u.update_id+1;
+   var m=u.message;if(!m||!m.text)return;
+   var c=ld("tgc");if(!c){c=m.chat.id;sv("tgc",c)}
+   if(m.chat.id!=c)return;
+   tgS(tdDo(m.text));
+  });
+  sv("tgo",o);sv("td",TD);tdR();
+ })
+ .catch(function(){w=15000;tdR("Telegram non raggiungibile")})
+ .then(function(){setTimeout(tgPoll,w)});
+}
+/* To-do list tramite un secondo argomento ntfy (alternativa a Telegram) */
+function ndStart(){
+ if(!C.nd)return;
+ var t=ld("ndt"),P=ld("ndp")||[];
+ var es=new EventSource("https://ntfy.sh/"+encodeURIComponent(C.nd)+"/sse"+(t?"?since="+t:""));
+ es.onmessage=function(m){var j;try{j=JSON.parse(m.data)}catch(e){return}
+  if(j.event!="message"||P.indexOf(j.id)>=0)return;
+  P.push(j.id);P=P.slice(-100);sv("ndp",P);sv("ndt",j.time);
+  tdDo(j.message||"");sv("td",TD);tdR();};
 }
 /* Notifiche con ntfy.sh */
 function startN(){
@@ -334,24 +384,24 @@ function spPoll(){
 $("mu").ondblclick=function(){if(C.sp)spAuth()};
 /* Impostazioni (salvate solo su questo dispositivo) */
 function openSet(){
- $("s_ntfy").value=C.ntfy;$("s_lb").value=C.lb;$("s_sp").value=C.sp;$("s_px").value=C.proxy;$("s_ic").value=C.ical;
+ $("s_ntfy").value=C.ntfy;$("s_lb").value=C.lb;$("s_sp").value=C.sp;$("s_tg").value=C.tg;$("s_nd").value=C.nd;$("s_px").value=C.proxy;$("s_ic").value=C.ical;
  $("set").style.display="block";
 }
 $("s_no").onclick=function(){$("set").style.display="none"};
 $("s_ok").onclick=function(){
  function v(i){return $(i).value.replace(/^\s+|\s+$/g,"")}
- sv("cfg",{ntfy:v("s_ntfy"),lb:v("s_lb"),sp:v("s_sp"),proxy:v("s_px"),ical:$("s_ic").value.replace(/^\s+|\s+$/g,"")});
+ if(v("s_tg")!=C.tg)try{localStorage.removeItem("tgc")}catch(e){}sv("cfg",{ntfy:v("s_ntfy"),tg:v("s_tg"),nd:v("s_nd"),lb:v("s_lb"),sp:v("s_sp"),proxy:v("s_px"),ical:$("s_ic").value.replace(/^\s+|\s+$/g,"")});
  location.hash="";location.reload();
 };
 var tp=0,tt;
 $("clock").onclick=function(){tp++;clearTimeout(tt);tt=setTimeout(function(){tp=0},1500);if(tp>=5){tp=0;openSet()}};
 /* Avvio */
 fit();addEventListener("resize",fit);
-exch();tick();I();loadW();aq();loadCal();loadN();startN();C.sp?spPoll():loadMu();
+exch();tick();I();loadW();aq();loadCal();startN();tdR();tgPoll();ndStart();C.sp?spPoll():loadMu();
 if(location.hash=="#impostazioni")openSet();
 setInterval(tick,5000);setInterval(showWk,60000);
 setInterval(loadW,15*60000);setInterval(aq,30*60000);
-setInterval(loadCal,10*60000);setInterval(loadN,15*60000);setInterval(function(){if(C.lb&&!SP||!C.sp)loadMu()},20000);setInterval(bar,1000);
+setInterval(loadCal,10*60000);setInterval(function(){if(C.lb&&!SP||!C.sp)loadMu()},20000);setInterval(bar,1000);
 (function(){var n=new Date(),t=new Date(n.getFullYear(),n.getMonth(),n.getDate()+(n.getHours()>=4?1:0),4,0,5);
  setTimeout(function(){location.reload()},t-n)})();
 </script></body></html>
