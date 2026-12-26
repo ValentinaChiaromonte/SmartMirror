@@ -1,4 +1,4 @@
-var C={lat:41.0,lon:16.8,city:"Sannicandro di Bari",ical:"",proxy:"",ntfy:"",lb:"",sp:"",td:"",
+var C={lat:41.0,lon:16.8,city:"Sannicandro di Bari",ical:"",proxy:"",lb:"",sp:"",td:"",
  rss:"https://www.ansa.it/sito/notizie/topnews/topnews_rss.xml",
  ev:[] /* eventi tuoi: {m:12,d:25,t:"Natale"} oppure {date:"2026-12-31",time:"20:30",t:"Cena"} */};
 var G=["Domenica","Lunedì","Martedì","Mercoledì","Giovedì","Venerdì","Sabato"],
@@ -10,7 +10,7 @@ function E(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"
 function sv(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 function ld(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}}
 function J(u){return fetch(u).then(function(r){if(!r.ok)throw 0;return r.json()})}
-var S=ld("cfg")||{};["ntfy","lb","sp","td","ical","proxy"].forEach(function(k){if(S[k])C[k]=S[k]});
+var S=ld("cfg")||{};["lb","sp","td","ical","proxy"].forEach(function(k){if(S[k])C[k]=S[k]});
 function fit(){var w=innerWidth,h=innerHeight;document.documentElement.style.fontSize=Math.min(w*.0145,h*.023)+"px";$("g").style.height=h+"px"}
 function tick(){
  var d=new Date(),h=d.getHours();
@@ -155,27 +155,18 @@ function loadCal(){
  if(!u.length||!C.proxy){window._ev=[];$("agh").textContent="Agenda · 5 tocchi sull'orologio per collegarla";showWk();return}
  Promise.all(u.map(function(x){return fetch(C.proxy+encodeURIComponent(x)).then(function(r){if(!r.ok)throw r.status;return r.text()})}))
  .then(function(t){sv("ics",t);$("agh").textContent="Agenda della settimana";window._ev=pa(t);showWk()})
- .catch(function(e){var t=ld("ics");window._ev=t?pa(t):[];$("agh").textContent="Agenda della settimana (non aggiornata: "+(typeof e=="number"?"errore "+e:"nessuna risposta")+")";showWk()});
+ .catch(function(){var t=ld("ics");window._ev=t?pa(t):[];$("agh").textContent="Agenda della settimana";showWk()});
 }
 /* Lista da fare (gestita da Telegram, salvata su Cloudflare) */
 var TD=ld("td")||[];
-function tdR(msg){
- $("td").innerHTML=!C.td?"<li class=d>Non attiva · 5 tocchi sull'orologio</li>":msg?"<li class=d>"+E(msg)+"</li>":TD.length?TD.slice(0,7).map(function(x,i){return'<li><div class="cl2">'+(i+1)+". "+E(x)+"</div></li>"}).join(""):"<li class=d>Niente da fare! Scrivi al bot per aggiungere</li>";
+function tdR(){
+ var on=C.td&&TD.length;
+ $("tdw").style.display=on?"":"none";
+ if(on)$("td").innerHTML=TD.slice(0,7).map(function(x,i){return'<li><div class="cl2">'+(i+1)+". "+E(x)+"</div></li>"}).join("");
 }
 function tdLoad(){
  if(!C.td)return;
- J(C.td).then(function(d){TD=d;sv("td",d);tdR()}).catch(function(){TD=ld("td")||[];tdR(TD.length?null:"Lista non raggiungibile")});
-}
-/* Notifiche con ntfy.sh */
-function startN(){
- var L=[];
- function r(){$("nt").innerHTML=L.length?L.map(function(x){var t=new Date(x.time*1000);
-  return'<li><div class="cl2"><span class=n>'+p(t.getHours())+":"+p(t.getMinutes())+"</span> "+(x.title?"<b>"+E(x.title)+"</b> ":"")+E(x.message)+"</div></li>"}).join(""):"<li class=d>Nessuna notifica</li>"}
- if(!C.ntfy){$("nt").innerHTML="<li class=d>Non attive · 5 tocchi sull'orologio</li>";return}
- r();
- var es=new EventSource("https://ntfy.sh/"+encodeURIComponent(C.ntfy)+"/sse?since=12h");
- es.onmessage=function(m){var j;try{j=JSON.parse(m.data)}catch(e){return}
-  if(j.event!="message")return;L.unshift(j);L=L.slice(0,4);r()};
+ J(C.td).then(function(d){TD=d;sv("td",d);tdR()}).catch(function(){TD=ld("td")||[];tdR()});
 }
 /* Brano in ascolto (Spotify tramite ListenBrainz) */
 function loadMu(){
@@ -256,20 +247,20 @@ function spPoll(){
 $("mu").ondblclick=function(){if(C.sp)spAuth()};
 /* Impostazioni (salvate solo su questo dispositivo) */
 function openSet(){
- $("s_ntfy").value=C.ntfy;$("s_lb").value=C.lb;$("s_sp").value=C.sp;$("s_td").value=C.td;$("s_px").value=C.proxy;$("s_ic").value=C.ical;
+ $("s_lb").value=C.lb;$("s_sp").value=C.sp;$("s_td").value=C.td;$("s_px").value=C.proxy;$("s_ic").value=C.ical;
  $("set").style.display="block";
 }
 $("s_no").onclick=function(){$("set").style.display="none"};
 $("s_ok").onclick=function(){
  function v(i){return $(i).value.replace(/^\s+|\s+$/g,"")}
- sv("cfg",{ntfy:v("s_ntfy"),td:v("s_td"),lb:v("s_lb"),sp:v("s_sp"),proxy:v("s_px"),ical:$("s_ic").value.replace(/^\s+|\s+$/g,"")});
+ sv("cfg",{td:v("s_td"),lb:v("s_lb"),sp:v("s_sp"),proxy:v("s_px"),ical:$("s_ic").value.replace(/^\s+|\s+$/g,"")});
  location.hash="";location.reload();
 };
 var tp=0,tt;
 $("clock").onclick=function(){tp++;clearTimeout(tt);tt=setTimeout(function(){tp=0},1500);if(tp>=5){tp=0;openSet()}};
 /* Avvio */
 fit();addEventListener("resize",fit);
-exch();tick();I();loadW();aq();loadCal();startN();tdR();tdLoad();C.sp?spPoll():loadMu();
+exch();tick();I();loadW();aq();loadCal();tdR();tdLoad();C.sp?spPoll():loadMu();
 if(location.hash=="#impostazioni")openSet();
 setInterval(tick,5000);setInterval(showWk,60000);
 setInterval(loadW,15*60000);setInterval(aq,30*60000);

@@ -2,7 +2,7 @@
 <html lang="it"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Smart Mirror</title>
-<link rel="stylesheet" href="style.css?v=1"></head><body>
+<link rel="stylesheet" href="style.css?v=2"></head><body>
 <div id="g">
  <div class="col c1">
   <div id="cb"><div id="clock">--:--</div><div><div id="date"></div><div id="greet"></div><div id="phrase" class="d"></div></div></div>
@@ -15,13 +15,11 @@
  </div>
  <div class="col c3">
   <div><h2>In ascolto</h2><div id="mu" class="d"></div></div>
-  <div><h2>Notifiche</h2><ul id="nt"></ul></div>
-  <div class="fl"><h2>Da fare</h2><ul id="td"></ul></div>
+  <div class="fl" id="tdw" style="display:none"><h2>Da fare</h2><ul id="td"></ul></div>
  </div>
 </div>
 <div id="set">
  <h1>Impostazioni</h1>
- <label>Nome argomento ntfy (notifiche)<input id="s_ntfy" autocapitalize="off"></label>
  <label>Spotify Client ID (brano in tempo reale)<input id="s_sp" autocapitalize="off"></label>
  <label>Indirizzo della lista da fare (Worker, termina con /list?k=la-tua-chiave)<input id="s_td" autocapitalize="off"></label>
  <label>Utente ListenBrainz (brano in ascolto)<input id="s_lb" autocapitalize="off"></label>
@@ -29,4 +27,4 @@
  <label>Indirizzi segreti iCal di Google Calendar (uno per riga)<textarea id="s_ic" rows="3" autocapitalize="off"></textarea></label>
  <button id="s_ok">Salva</button><button id="s_no">Chiudi</button>
 </div>
-<script src="app.js?v=1"></script></body></html>
+<script src="app.js?v=2"></script></body></html>
