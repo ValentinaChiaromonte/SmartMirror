@@ -153,9 +153,12 @@ function showWk(){
 function loadCal(){
  var u=(C.ical||"").split(/\s+/).filter(function(x){return x});
  if(!u.length||!C.proxy){window._ev=[];$("agh").textContent="Agenda · 5 tocchi sull'orologio per collegarla";showWk();return}
- Promise.all(u.map(function(x){return fetch(C.proxy+encodeURIComponent(x)).then(function(r){if(!r.ok)throw r.status;return r.text()})}))
- .then(function(t){sv("ics",t);$("agh").textContent="Agenda della settimana";window._ev=pa(t);showWk()})
- .catch(function(){var t=ld("ics");window._ev=t?pa(t):[];$("agh").textContent="Agenda della settimana";showWk()});
+ var c=ld("ics2")||{},n={};
+ Promise.all(u.map(function(x){
+  return fetch(C.proxy+encodeURIComponent(x)).then(function(r){if(!r.ok)throw r.status;return r.text()})
+  .then(function(t){n[x]=t;return t})
+  .catch(function(){n[x]=c[x]||"";return n[x]});
+ })).then(function(t){sv("ics2",n);$("agh").textContent="Agenda della settimana";window._ev=pa(t);showWk()});
 }
 /* Lista da fare (gestita da Telegram, salvata su Cloudflare) */
 var TD=ld("td")||[];
