@@ -30,6 +30,11 @@ function show(m,a){
  if(m=="next"){ov.style.fontSize="3.5rem";ov.textContent=eventText()}
  if(m=="yt")youtube(a);
  if(m=="file")file(a);
+ if(m=="photo"){
+  var img=document.createElement("img");img.style.cssText="position:absolute;inset:0;width:100%;height:100%;object-fit:contain";
+  img.onerror=function(){toast("Foto non caricata")};
+  img.src=C.td.replace("/list?","/v?")+"&f="+encodeURIComponent(a);ov.appendChild(img);
+ }
  tick();
 }
 function tick(){
