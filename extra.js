@@ -125,6 +125,15 @@ function skip(dir){
   fail(e);
  });
 }
+/* destra: la prima volta riparte il brano; di nuovo entro 10 s: brano precedente */
+var restarted="";
+function back(){
+ api("GET","").then(function(d){
+  var id=d&&d.item&&d.item.id;
+  if(id&&id===restarted&&d.progress_ms<10000){restarted="";return skip("previous")}
+  restarted=id;return api("PUT","/seek?position_ms=0");
+ }).catch(fail);
+}
 function playPause(){
  api("GET","").then(function(d){
   if(d&&d.device)sv("dev",d.device.id);
@@ -204,7 +213,7 @@ function twoFingers(x,y,n){
    lastH=r;lastHAt=n;
    if(mode=="next"){evi-=r;ov.textContent=eventText()}
    else if(isVideo())seek(r*10);
-   else if(!mode)skip(r>0?"next":"previous");
+   else if(!mode){r>0?back():skip("next")}
    else return;
    done(n);return;
   }
