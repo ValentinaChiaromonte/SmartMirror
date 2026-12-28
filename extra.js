@@ -287,3 +287,29 @@ function camera(){
 }
 camera();
 })();
+/* Diagnostica calendari: apri la pagina con #diagnostica */
+(function(){
+ var box;
+ function run(){
+  if(location.hash!="#diagnostica"){if(box)box.remove();box=null;return}
+  if(!box){box=document.createElement("div");box.style.cssText="position:fixed;left:0;right:0;top:0;max-height:70%;overflow:auto;background:#222;color:#fff;z-index:30;padding:1rem;white-space:pre-wrap;word-break:break-all;font-size:16px";document.body.appendChild(box)}
+  var u=String(C.ical||"").split(/\s+/).filter(Boolean),px=C.proxy||"",R=[];
+  var head="DIAGNOSTICA (extra v10)\napp.js con lettore calendario: "+(typeof ics=="function"?"sì":"NO")+"\nWorker: "+(px?px.replace(/k=[^&]*/,"k=***"):"NON IMPOSTATO")+"\nLink iCal inseriti: "+u.length+"\n";
+  function draw(){box.textContent=head+R.join("\n")}
+  u.forEach(function(x,i){
+   var n="Calendario "+(i+1)+": ";R[i]=n+"controllo in corso…";
+   if(!px){R[i]=n+"manca il Worker";return}
+   fetch(px+encodeURIComponent(x)).then(function(r){return r.text().then(function(t){
+    if(!r.ok)R[i]=n+"errore "+r.status;
+    else if(t.indexOf("BEGIN:VCALENDAR")<0)R[i]=n+"la risposta non è un calendario (link sbagliato)";
+    else{
+     var ev=ics(t),a=new Date(),d=new Date(a.getFullYear(),a.getMonth(),a.getDate()-(a.getDay()+6)%7),f=new Date(d.getTime()+7*864e5);
+     R[i]=n+"OK, "+ev.length+" eventi in totale, "+evIn(ev,d,f).length+" questa settimana";
+    }
+    draw();
+   })}).catch(function(e){R[i]=n+"non risponde ("+e.message+")";draw()});
+  });
+  draw();
+ }
+ addEventListener("hashchange",run);run();
+})();
